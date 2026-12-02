@@ -5,7 +5,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const get = u => new Promise((res, rej) => http.get(u, r => { let d = ''; r.on('data', c => d += c); r.on('end', () => res(JSON.parse(d))); }).on('error', rej));
 (async () => {
   const url = 'https://cyc20261.github.io/study-agent/';
-  const c = spawn('D:/share/chrome.exe', ['--headless=new', '--no-proxy-server', '--disable-quic', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--remote-debugging-port=9348', '--remote-allow-origins=*', '--user-data-dir=D:/tmp/wb-live-check2', url], { stdio: 'ignore' });
+  const c = spawn('D:/share/chrome.exe', ['--headless=new', '--no-proxy-server', '--disable-quic', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--remote-debugging-port=9348', '--remote-allow-origins=*', '--user-data-dir=D:/tmp/wb-live-final', url], { stdio: 'ignore' });
   try {
     let p; for (let i = 0; i < 80; i++) { try { p = (await get('http://127.0.0.1:9348/json')).find(x => x.type === 'page' && x.url.includes('github.io')); if (p) break; } catch (e) { } await sleep(300); }
     const ws = new WebSocket(p.webSocketDebuggerUrl); await new Promise(r => ws.on('open', r));

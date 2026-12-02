@@ -190,7 +190,7 @@
   function begin(level) {
     const c = start(level);
     if (!c) return;
-    SA.pet && SA.pet.say('这一关交给我陪你，开打！');
+    SA.pet && SA.pet.say('开打！这一关我陪你 🐳');
     SA.pet && SA.pet.act('wave');
     $('#gameMapView').hidden = true; $('#gamePlayView').hidden = false;
     resetFx(bEls());
