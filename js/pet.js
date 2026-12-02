@@ -87,8 +87,9 @@
     }));
   }
 
-  async function mount(root, els) {
+  async function mount(root, els, retry) {
     if (!root || instances.some(i => i.root === root)) return null;
+    retry = retry || 0;
     try {
       const [{ createPet }, { createWhaleFigure }, { makeAtlasLoader }] = await modules();
       // 图集路径相对「页面」解析，不是相对本模块文件；写 ../assets 在嵌套预览地址会 404
@@ -110,6 +111,11 @@
       if (els.fallback) { els.fallback.style.opacity = '0'; setTimeout(() => els.fallback.classList.add('hidden'), 300); }
       return inst;
     } catch (e) {
+      // 线上偶发网络抖动会让 model.json / 模块请求被重置，重试两次再降级
+      if (retry < 2) {
+        await new Promise(r => setTimeout(r, 600 * (retry + 1)));
+        return mount(root, els, retry + 1);
+      }
       window.__petErr = (e && e.stack) || String(e);
       if (els.fallback) { els.fallback.classList.remove('hidden'); els.fallback.style.opacity = '1'; }
       console.warn('[小云] 动态桌宠未加载，已退回静态立绘：', e.message);
