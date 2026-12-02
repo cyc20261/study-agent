@@ -37,8 +37,15 @@
     }
     inst.sayEl.innerHTML = '<b>小云 · </b>' + String(text).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
     inst.sayEl.classList.add('on');
+    // 说话时把角落里的操作提示淡出，避免气泡和提示胶囊叠成一团
+    const hint = inst.root.querySelector('.pet-hint');
+    if (hint) hint.style.opacity = '0';
     clearTimeout(inst.sayTimer);
-    inst.sayTimer = setTimeout(() => inst.sayEl && inst.sayEl.classList.remove('on'), ms || 2600);
+    inst.sayTimer = setTimeout(() => {
+      inst.sayEl && inst.sayEl.classList.remove('on');
+      const h = inst.root.querySelector('.pet-hint');
+      if (h) h.style.opacity = '1';
+    }, ms || 2600);
   }
   function say(text, ms) { instances.forEach(i => sayOn(i, text, ms)); }
   function expr(id, dur) { instances.forEach(i => { try { i.ctl && i.ctl.setExpr(id, dur || 2); } catch (e) { } }); }
@@ -87,7 +94,7 @@
     }));
   }
 
-  async function mount(root, els, retry) {
+  async function mount(root, els, retry, scale) {
     if (!root || instances.some(i => i.root === root)) return null;
     retry = retry || 0;
     try {
@@ -101,7 +108,9 @@
         figure, roam: pinned ? 'off' : 'free', enter: 'drop',
         bounds: () => {
           const r = els.stage.getBoundingClientRect();
-          return { W: r.width || 190, H: r.height || 176, floorY: (r.height || 176) - 4, S: .42 };
+          const W = r.width || 190, H = r.height || 176;
+          // floorY 留 18px 底部余量，别让她贴着卡片底边；S 决定立绘大小
+          return { W, H, floorY: H - 18, S: scale || .42 };
         }
       });
       instances.push(inst);
@@ -114,7 +123,7 @@
       // 线上偶发网络抖动会让 model.json / 模块请求被重置，重试两次再降级
       if (retry < 2) {
         await new Promise(r => setTimeout(r, 600 * (retry + 1)));
-        return mount(root, els, retry + 1);
+        return mount(root, els, retry + 1, scale);
       }
       window.__petErr = (e && e.stack) || String(e);
       if (els.fallback) { els.fallback.classList.remove('hidden'); els.fallback.style.opacity = '1'; }
@@ -127,7 +136,7 @@
     const a = $('#aiFab');
     await mount(a, {
       petG: $('#petG'), shadowEl: $('#petShadow'), fxG: $('#petFx'), stage: $('#petStage'), fallback: $('#fabFallback')
-    });
+    }, 0, .52);
     const g = $('#gameAiFab');
     if (g) await mount(g, {
       petG: $('#gamePetG'), shadowEl: $('#gamePetShadow'), fxG: $('#gamePetFx'), stage: $('#gamePetStage'), fallback: $('#gameFabFallback')

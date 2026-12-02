@@ -62,7 +62,7 @@ textarea{resize:vertical;line-height:1.65;width:100%}
 .empty{font-size:12px;color:#a19bb3;padding:16px;text-align:center}
 .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 @media(max-width:1080px){.grid-2{grid-template-columns:1fr}.agent-layout{grid-template-columns:1fr!important}.sidebar{width:190px}}
-.hero{display:flex;align-items:center;justify-content:space-between;gap:20px;background:linear-gradient(115deg,rgba(255,255,255,.9),rgba(246,238,255,.82) 60%,rgba(255,237,246,.86));overflow:hidden;position:relative}
+.hero{display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:198px;padding:20px 24px;background:linear-gradient(115deg,rgba(255,255,255,.9),rgba(246,238,255,.82) 60%,rgba(255,237,246,.86));overflow:visible;position:relative}
 .hero .eyebrow{font-size:10px;letter-spacing:2px;color:#a07bd6;font-weight:700}
 .hero h1{margin:8px 0;font-size:25px;letter-spacing:.4px}
 .hero p{margin:0;color:#726b8b;font-size:13px;line-height:1.75;max-width:640px}
@@ -145,19 +145,33 @@ textarea{resize:vertical;line-height:1.65;width:100%}
 .hero-pet-wrap img{width:120px;height:138px;object-fit:contain;filter:drop-shadow(0 12px 18px rgba(90,70,150,.2))}
 .hero-pet-wrap small{font-size:10px;color:#a49cbc}
 .hero-pet-stage{
-  position:relative;width:190px;height:176px;flex:none;
+  position:relative;width:210px;height:176px;flex:none;align-self:center;
   pointer-events:none;-webkit-tap-highlight-color:transparent;
   display:flex;align-items:flex-end;justify-content:center;
+}
+/* 柔光底座：让小云落在 hero 里，而不是贴在卡片边角 */
+.hero-pet-stage::before{
+  content:"";position:absolute;left:50%;bottom:2px;transform:translateX(-50%);
+  width:186px;height:186px;border-radius:50%;
+  background:radial-gradient(circle,rgba(151,130,245,.22) 0%,rgba(246,190,220,.15) 44%,transparent 72%);
+  pointer-events:none;z-index:0;
 }
 #petStage{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
 #petG{pointer-events:auto;cursor:grab}
 #petG:active{cursor:grabbing}
 .pet-shadow{fill:#1d2340;opacity:.16}
 .fab-fallback{
-  position:absolute;right:34px;bottom:10px;width:104px;height:138px;object-fit:contain;
+  position:absolute;left:50%;transform:translateX(-50%);bottom:6px;width:120px;height:154px;object-fit:contain;
   filter:drop-shadow(0 8px 16px rgba(31,35,51,.22));transition:opacity .26s ease;
 }
-.pet-hint{position:absolute;bottom:-4px;right:6px;font-size:10px;color:#a49cbc;pointer-events:none}
+/* 提示改成右上角小胶囊，不再压在小云脚上 */
+.pet-hint{
+  position:absolute;right:2px;top:0;z-index:55;width:auto;
+  font-size:9px;color:#8b7fc0;background:rgba(255,255,255,.8);
+  border:1px solid rgba(124,108,240,.2);border-radius:999px;padding:3px 9px;
+  pointer-events:none;white-space:nowrap;box-shadow:0 3px 10px rgba(84,65,135,.09);
+  transition:opacity .18s ease;
+}
 .pet-pin-badge{
   position:absolute;transform:translate(-50%,-100%);
   background:#fff;border:1.5px solid var(--accent);color:var(--accent);
@@ -168,7 +182,7 @@ textarea{resize:vertical;line-height:1.65;width:100%}
 #petStage.pet-live{animation:petLive .5s ease both}
 @keyframes petLive{from{opacity:0}to{opacity:1}}
 .pet-say{
-  position:absolute;left:0;top:-46px;z-index:61;width:190px;
+  position:absolute;left:-12px;right:-12px;top:-6px;z-index:61;width:auto;
   transform:translateY(5px) scale(.94);transform-origin:bottom center;
   background:rgba(255,255,255,.97);color:var(--ink);
   border:2px solid var(--accent);border-radius:13px;padding:7px 10px;
@@ -241,3 +255,113 @@ textarea{resize:vertical;line-height:1.65;width:100%}
 .game-pet-copy h3{margin:0 0 7px;font-size:15px;color:#4a3e7e}
 .game-pet-copy p{margin:0;font-size:11.5px;color:var(--sub);line-height:1.6}
 .game-pet-card .hero-pet-stage{height:150px;width:170px}
+
+/* ===== C 闯关 · 小云 VS 小恶魔 ===== */
+.battle-stage{
+  position:relative;border-radius:16px;padding:12px 14px 9px;margin-bottom:16px;
+  background:linear-gradient(180deg,#eaeaff 0%,#f5eeff 52%,#ffeaf2 100%);
+  border:1px solid rgba(124,108,240,.22);overflow:hidden;
+}
+.battle-stage::before{
+  content:"";position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);
+  width:360px;height:170px;border-radius:50%;
+  background:radial-gradient(ellipse,rgba(255,255,255,.8),transparent 70%);pointer-events:none;
+}
+.battle-hud{display:flex;align-items:center;justify-content:space-between;gap:10px;position:relative;z-index:3}
+.hp-block{display:flex;align-items:center;gap:7px;flex:1;min-width:0}
+.hp-block.right{flex-direction:row-reverse}
+.hp-name{font-size:11px;font-weight:700;color:#4a3e7e;white-space:nowrap}
+.hp-track{
+  flex:1;height:12px;border-radius:99px;background:rgba(255,255,255,.88);
+  border:1px solid rgba(124,108,240,.22);overflow:hidden;
+  box-shadow:inset 0 1px 3px rgba(84,65,135,.12);
+}
+.hp-fill{display:block;height:100%;border-radius:99px;transition:width .5s cubic-bezier(.2,.9,.3,1)}
+.hp-fill.pet{background:linear-gradient(90deg,#5b8def,#7c6cf0)}
+.hp-fill.mon{background:linear-gradient(90deg,#f291b8,#df5048)}
+.hp-block b{font-size:11px;color:#5d5872;min-width:27px;text-align:center;font-variant-numeric:tabular-nums}
+.battle-title{font-size:12px;font-weight:800;color:#6a55c4;white-space:nowrap;padding:0 4px;text-shadow:0 1px 0 #fff}
+.battle-field{
+  position:relative;display:flex;align-items:flex-end;justify-content:space-between;
+  height:152px;padding:0 30px;margin-top:2px;z-index:2;
+}
+.battle-field::after{
+  content:"";position:absolute;left:6%;right:6%;bottom:8px;height:12px;border-radius:50%;
+  background:radial-gradient(ellipse,rgba(84,65,135,.16),transparent 72%);pointer-events:none;
+}
+.fighter{position:relative;width:136px;height:144px;display:flex;align-items:flex-end;justify-content:center;transform-origin:bottom center}
+.fighter img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 6px 9px rgba(60,45,100,.2));user-select:none;pointer-events:none}
+.mon-fighter img{width:122px;height:122px}
+.fighter .fist{
+  position:absolute;bottom:44px;font-size:30px;opacity:0;pointer-events:none;
+  filter:drop-shadow(0 3px 5px rgba(60,45,100,.25));
+}
+.pet-fighter .fist{right:-8px}
+.mon-fighter .fist{left:-8px}
+.battle-fx{
+  position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);
+  font-size:27px;font-weight:900;opacity:0;pointer-events:none;z-index:6;
+  text-shadow:0 2px 0 #fff,0 0 14px rgba(224,87,79,.5);white-space:nowrap;
+}
+.battle-msg{position:relative;z-index:3;text-align:center;font-size:11.5px;color:#6b6288;margin-top:3px;min-height:18px}
+
+@keyframes petPunch{
+  0%{transform:translateX(0)}
+  26%{transform:translateX(34px) rotate(-6deg)}
+  46%{transform:translateX(56px) rotate(-10deg)}
+  72%{transform:translateX(8px) rotate(-2deg)}
+  100%{transform:translateX(0)}
+}
+@keyframes monPunch{
+  0%{transform:translateX(0)}
+  26%{transform:translateX(-34px) rotate(6deg)}
+  46%{transform:translateX(-56px) rotate(10deg)}
+  72%{transform:translateX(-8px) rotate(2deg)}
+  100%{transform:translateX(0)}
+}
+@keyframes hitShake{
+  0%,100%{transform:translateX(0);filter:none}
+  14%{transform:translateX(-15px) rotate(-8deg);filter:brightness(1.45) saturate(.45)}
+  34%{transform:translateX(11px) rotate(6deg)}
+  56%{transform:translateX(-8px) rotate(-4deg)}
+  78%{transform:translateX(4px) rotate(1deg)}
+}
+@keyframes fistFly{
+  0%{opacity:0;transform:translate(0,0) scale(.5) rotate(0)}
+  34%{opacity:1;transform:translate(48px,-10px) scale(1.35) rotate(-20deg)}
+  100%{opacity:0;transform:translate(88px,-20px) scale(.95) rotate(-34deg)}
+}
+@keyframes monFistFly{
+  0%{opacity:0;transform:translate(0,0) scale(.5) rotate(0)}
+  34%{opacity:1;transform:translate(-48px,-10px) scale(1.35) rotate(20deg)}
+  100%{opacity:0;transform:translate(-88px,-20px) scale(.95) rotate(34deg)}
+}
+@keyframes fxPop{
+  0%{opacity:0;transform:translate(-50%,-50%) scale(.4) rotate(-14deg)}
+  32%{opacity:1;transform:translate(-50%,-92%) scale(1.3) rotate(7deg)}
+  100%{opacity:0;transform:translate(-50%,-168%) scale(1) rotate(0)}
+}
+@keyframes defeatFall{
+  0%{transform:rotate(0) translateY(0);opacity:1}
+  55%{transform:rotate(-64deg) translateY(16px);opacity:1}
+  100%{transform:rotate(-84deg) translateY(28px);opacity:.4}
+}
+.pet-fighter.punch{animation:petPunch .62s ease both}
+.mon-fighter.punch{animation:monPunch .62s ease both}
+.fighter.hit{animation:hitShake .56s ease both}
+.pet-fighter .fist.go{animation:fistFly .6s ease-out both}
+.mon-fighter .fist.go{animation:monFistFly .6s ease-out both}
+.battle-fx.pop{animation:fxPop .82s ease-out both}
+.battle-score{
+  display:inline-block;margin:2px 0 6px;padding:8px 14px;border-radius:10px;
+  background:#f4f0ff;border:1px solid rgba(124,108,240,.2);font-size:12px;color:#5d5872;
+}
+.battle-score b{color:#6a55c4}
+.fighter.defeat{animation:defeatFall .9s ease-in forwards}
+.fighter.defeat img{filter:grayscale(.55) drop-shadow(0 4px 6px rgba(60,45,100,.22))}
+@media(max-width:760px){
+  .battle-field{height:128px;padding:0 8px}
+  .fighter{width:104px;height:118px}
+  .mon-fighter img{width:98px;height:98px}
+  .hp-name{font-size:10px}.battle-title{font-size:10.5px}
+}

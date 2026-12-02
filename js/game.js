@@ -62,7 +62,7 @@
     if (level >= s.game.unlocked) return null;
     const p = s.game.progress[level] || {};
     const qs = pick(level, p.plays || 0);
-    s.game.current = { level, qs, idx: 0, correct: 0, combo: 0, maxCombo: 0, answers: [] };
+    s.game.current = { level, qs, idx: 0, correct: 0, combo: 0, maxCombo: 0, answers: [], petHp: 100, monHp: 100 };
     save(s);
     return s.game.current;
   }
@@ -73,10 +73,15 @@
     const q = c.qs[c.idx], ok = choice === q.a;
     c.answered = true; c.lastChoice = choice; c.lastOk = ok;
     c.answers.push({ q: q.q, choice, ok });
-    if (ok) { c.correct++; c.combo++; c.maxCombo = Math.max(c.maxCombo, c.combo); }
-    else { c.combo = 0; }
+    if (ok) {
+      c.correct++; c.combo++; c.maxCombo = Math.max(c.maxCombo, c.combo);
+      c.monHp = Math.max(0, (c.monHp == null ? 100 : c.monHp) - 20);
+    } else {
+      c.combo = 0;
+      c.petHp = Math.max(0, (c.petHp == null ? 100 : c.petHp) - 20);
+    }
     save(s);
-    return { ok, answer: q.a, exp: q.e, combo: c.combo, q };
+    return { ok, answer: q.a, exp: q.e, combo: c.combo, q, petHp: c.petHp, monHp: c.monHp };
   }
 
   function next() {
@@ -109,7 +114,61 @@
     s.wrong = s.wrong.slice(0, 300);
     s.game.current = null;
     save(s);
-    return { done: true, stars, correct: c.correct, total: c.qs.length, xp, coin, first, unlocked: s.game.unlocked, level: c.level };
+    return {
+      done: true, stars, correct: c.correct, total: c.qs.length, xp, coin, first,
+      unlocked: s.game.unlocked, level: c.level,
+      win: stars > 0, petHp: c.petHp == null ? 100 : c.petHp, monHp: c.monHp == null ? 100 : c.monHp
+    };
+  }
+
+  /* ---------- 战斗舞台 ---------- */
+  function bEls() {
+    return {
+      stage: $('#battleStage'), title: $('#battleTitle'), msg: $('#battleMsg'),
+      petHp: $('#petHp'), monHp: $('#monHp'), petHpTxt: $('#petHpTxt'), monHpTxt: $('#monHpTxt'),
+      pet: $('#petFighter'), mon: $('#monFighter'),
+      petFist: $('#petFist'), monFist: $('#monFist'), fx: $('#battleFx')
+    };
+  }
+  function renderBattle(c, msg) {
+    const e = bEls(); if (!e.stage) return;
+    const petHp = c.petHp == null ? 100 : c.petHp, monHp = c.monHp == null ? 100 : c.monHp;
+    e.petHp.style.width = petHp + '%'; e.monHp.style.width = monHp + '%';
+    e.petHpTxt.textContent = petHp; e.monHpTxt.textContent = monHp;
+    if (e.title) e.title.textContent = monHp === 0 ? '怪兽被打败啦！' : petHp === 0 ? '小云倒下啦…'
+      : '第 ' + (c.idx + 1) + ' / ' + c.qs.length + ' 回合';
+    if (msg && e.msg) e.msg.textContent = msg;
+  }
+  function resetFx(e) {
+    [e.pet, e.mon, e.petFist, e.monFist, e.fx].forEach(n => {
+      if (!n) return;
+      n.classList.remove('punch', 'hit', 'go', 'pop', 'defeat');
+      void n.offsetWidth; // 强制重排，连点也能重播动画
+    });
+  }
+  // 答对：小云出拳打怪；答错：怪物出拳打小云
+  function battleAnimate(ok) {
+    const e = bEls(); if (!e.stage) return;
+    resetFx(e);
+    const attacker = ok ? e.pet : e.mon, victim = ok ? e.mon : e.pet;
+    const fist = ok ? e.petFist : e.monFist;
+    attacker.classList.add('punch');
+    fist.classList.add('go');
+    victim.classList.add('hit');
+    e.fx.textContent = ok ? '💥 -20' : '💢 -20';
+    e.fx.style.color = ok ? '#df5048' : '#5b8def';
+    e.fx.classList.add('pop');
+  }
+  // 结算：赢则怪兽倒地，输则小云倒地
+  function battleFinish(win) {
+    const e = bEls(); if (!e.stage) return;
+    resetFx(e);
+    (win ? e.mon : e.pet).classList.add('defeat');
+    e.title.textContent = win ? '🏆 打败怪兽！' : '💤 小云被击败';
+    e.msg.textContent = win ? '小云一套连招把小恶魔打趴下啦！' : '小恶魔暂时赢了，复盘错题再来一局！';
+    e.fx.textContent = win ? '🎉 KO!' : '😵 KO';
+    e.fx.style.color = win ? '#e0a43c' : '#8a7fb0';
+    e.fx.classList.add('pop');
   }
 
   /* ---------- 渲染 ---------- */
@@ -134,6 +193,8 @@
     SA.pet && SA.pet.say('这一关交给我陪你，开打！');
     SA.pet && SA.pet.act('wave');
     $('#gameMapView').hidden = true; $('#gamePlayView').hidden = false;
+    resetFx(bEls());
+    renderBattle(c, '答对小云出拳打怪，答错会被怪物反击！');
     renderQuestion();
   }
   function renderQuestion() {
@@ -145,6 +206,7 @@
     const opts = q.o.map((o, i) => `<button class="opt" data-i="${i}"><b>${'ABCD'[i]}</b><span>${esc(o)}</span></button>`).join('');
     $('#gameOpts').innerHTML = opts;
     $('#gameFeedback').innerHTML = ''; $('#gameNext').hidden = true;
+    renderBattle(c);
     $$('#gameOpts .opt').forEach(b => b.addEventListener('click', () => {
       if (st().game.current.answered) return;
       const i = Number(b.dataset.i), r = answer(i);
@@ -156,22 +218,29 @@
       });
       $('#gameFeedback').innerHTML = `<div class="fb ${r.ok ? 'ok' : 'bad'}"><b>${r.ok ? '✅ 答对了！' + (r.combo >= 2 ? ` 连对 ${r.combo} 🔥` : '') : '❌ 差一点，已收进错题本'}</b><p>${esc(r.exp)}</p></div>`;
       $('#gameNext').hidden = false;
+      battleAnimate(r.ok);
+      renderBattle(st().game.current, r.ok ? '👊 命中！小恶魔 -20 HP' : '💢 被反击！小云 -20 HP');
       SA.pet && (r.ok ? SA.pet.expr('happy', 2) : SA.pet.expr('surprised', 2));
     }));
   }
   function doNext() {
     const r = next();
     if (!r) return;
-    if (r.done) renderResult(r); else renderQuestion();
+    if (!r.done) { renderQuestion(); return; }
+    // 先让怪兽/小云倒地，再翻结算页，胜负反馈才看得见
+    battleFinish(r.win);
+    setTimeout(() => renderResult(r), 1000);
   }
   function renderResult(r) {
     $('#gamePlayView').hidden = true; $('#gameResultView').hidden = false;
-    const title = r.stars === 3 ? '完美通关！' : r.stars > 0 ? '过关啦！' : '再试一次吧';
+    const title = r.win ? (r.stars === 3 ? '完美通关 · 怪兽被打败！' : '闯关成功 · 打趴小恶魔！') : '小云被击败了…';
     $('#gameResult').innerHTML = `
-      <div class="result-icon">${r.stars === 3 ? '🏆' : r.stars > 0 ? '🎉' : '💪'}</div>
+      <div class="result-icon">${r.win ? (r.stars === 3 ? '🏆' : '🎉') : '💤'}</div>
       <h2>${title}</h2>
       <div class="result-stars">${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)}</div>
       <p>答对 ${r.correct} / ${r.total} 题 · 获得 ${r.xp} XP · ${r.coin} 🐟</p>
+      <p class="battle-score">🐳 小云剩余 <b>${r.petHp}</b> HP　·　👹 小恶魔剩余 <b>${r.monHp}</b> HP</p>
+      <div class="tip">${r.win ? '小云的出拳命中啦，怪兽倒地，这一关归你 🐳' : '错题已经收进错题本，补完知识点再来一局就能反杀！'}</div>
       ${r.first ? '<div class="tip">🎁 首次通关，额外奖励已发放！</div>' : ''}
       ${r.stars > 0 && r.level + 1 < r.unlocked ? '<div class="tip">🔓 解锁了下一关！</div>' : ''}
       <div class="row gap" style="justify-content:center;margin-top:16px">
@@ -184,7 +253,7 @@
       if (r.level + 1 < r.unlocked) begin(r.level + 1);
       else { $('#gameMapView').hidden = false; renderMap(); }
     };
-    SA.pet && (r.stars > 0 ? (SA.pet.pass(), SA.pet.say('漂亮！这一关拿下 🐳')) : SA.pet.say('没关系，错题本收好了，再来一次！'));
+    SA.pet && (r.win ? (SA.pet.pass(), SA.pet.say('怪兽被我打趴啦 🐳')) : (SA.pet.expr('surprised', 2), SA.pet.say('呜…被反击了，看眼错题本再来！')));
   }
 
   SA.game = { DEF, levels, begin, renderMap, next: doNext, bank };

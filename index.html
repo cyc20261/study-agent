@@ -236,6 +236,33 @@
         <div id="gamePlayView" hidden>
           <div class="card game-play">
             <div class="card-head"><div id="gameHead"></div><button class="btn tiny ghost" id="btnGameBack">← 返回地图</button></div>
+            <div class="battle-stage" id="battleStage">
+              <div class="battle-hud">
+                <div class="hp-block">
+                  <span class="hp-name">🐳 小云</span>
+                  <div class="hp-track"><i id="petHp" class="hp-fill pet"></i></div>
+                  <b id="petHpTxt">100</b>
+                </div>
+                <div class="battle-title" id="battleTitle">准备开打</div>
+                <div class="hp-block right">
+                  <span class="hp-name">👹 小恶魔</span>
+                  <div class="hp-track"><i id="monHp" class="hp-fill mon"></i></div>
+                  <b id="monHpTxt">100</b>
+                </div>
+              </div>
+              <div class="battle-field">
+                <div class="fighter pet-fighter" id="petFighter">
+                  <img src="assets/whale.webp" alt="小云">
+                  <span class="fist" id="petFist">👊</span>
+                </div>
+                <div class="battle-fx" id="battleFx"></div>
+                <div class="fighter mon-fighter" id="monFighter">
+                  <img src="assets/monster.png" alt="小恶魔">
+                  <span class="fist" id="monFist">👊</span>
+                </div>
+              </div>
+              <div class="battle-msg" id="battleMsg">答对一题，小云出拳打怪；答错会被怪物反击！</div>
+            </div>
             <div class="progress-track"><i id="gameProgress"></i></div>
             <h3 id="gameQ" class="game-q"></h3>
             <div id="gameOpts" class="opts"></div>
