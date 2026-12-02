@@ -1,4 +1,6 @@
-# 鲸云学习台 · 大学生智能体工作台（原型 v1.0）
+# 鲸云学习台 · 大学生智能体工作台（原型 v1.1）
+
+**在线地址：https://cyc20261.github.io/study-agent/** （GitHub Pages，仓库 cyc20261/study-agent）
 
 面向题目要求做的**人工智能大模型智能体创新应用原型**：用户群大学生，覆盖润写文本、提取摘要、记录笔记、做 PPT、录音转写、答辩模拟、简历模板、剪辑字幕。视觉与学习机制复刻自已有的「学习平台 · 鲸鱼娘陪学」（`D:\share\_preview`）——鲸鱼娘吉祥物、樱花玻璃风格、学习足迹热力图、今日任务、能力雷达、SRS 生词、打卡账本。
 
@@ -17,6 +19,7 @@ python -m http.server 8123
 
 ## 二、验收演示路线（答辩照着走，约 5 分钟）
 
+0. **C 语言闯关**：点侧栏「C 语言闯关」，小云陪你在 15 关里从入门打到算法；第 1 关全对拿 3 星，解锁下一关，答错自动进错题本。
 1. **智能体闭环**：总览页点芯片「润色并生成 PPT」→ 右侧逐轮显示 `思考 → 工具调用 → 观察 → 交付`。这是核心证据：每一步工具由决策器点名，上一步输出作为下一步输入。
 2. **文本工具**：粘贴任意课程文本 → 依次点润写 / 摘要 / 审校 / 思维导图 / 生成 PPT，结果实时变化。
 3. **录音转写**：点「用示例录音」→「交给智能体：摘要 + 笔记」→ 笔记出现在「我的笔记」，可导出 `.md`。
@@ -31,7 +34,16 @@ python -m http.server 8123
 NODE_PATH="D:/deepseek专用/node_modules" node verify.js
 ```
 
-## 三、动态桌宠小云
+## 三、C 语言闯关（小云陪练）
+
+题库直接来自旧学习工作台的 c-quiz.js（344 题 / 15 分类），笔记 c-notes.js 同步收录。
+
+- 15 关按难度排序：基础 → 类型 → 运算 → 读写 → 分支 → 数组 → 字符 → 函数 → 结构 → 编译 → 文件 → 指针 → 内存 → 排错 → 算法
+- 每关 5 题，答对 3 题通关；5 对 3 星 / 4 对 2 星 / 3 对 1 星；连对有加成
+- 首次通关额外 25 XP + 10 🐟，并解锁下一关；答错自动进错题本
+- 闯关页有独立的小云舞台，她会陪你开打、庆祝或安慰
+
+## 四、动态桌宠小云
 
 从旧学习工作台（`D:\share\_preview`，**新版**，不是 `D:\share\study` 里的旧快照）搬来整套 WebGL Live2D 风格渲染器，眼睛 / 睫毛 / 虹膜 / 高光全部正常：
 
@@ -44,7 +56,7 @@ NODE_PATH="D:/deepseek专用/node_modules" node verify.js
 
 > 模型与运行时来自 Pal-AI-Lab/Coopanion（GPL-3.0），经学习工作台项目本地化。分发时请保留授权声明。
 
-## 四、智能体是怎么"智能"的
+## 五、智能体是怎么"智能"的
 
 `js/agent.js` 是 ReAct 调度层，闭环为：
 
@@ -63,7 +75,7 @@ NODE_PATH="D:/deepseek专用/node_modules" node verify.js
 
 答辩口径：智能体证据是**模型驱动的工具调用闭环**，不是硬编码流程。默认演示模式是为了现场断网不翻车；若现场有网络与 Key，切到真实模式可展示模型逐轮点名工具。
 
-## 五、13 个工具
+## 六、13 个工具
 
 | 工具 | 作用 | 产物 |
 | --- | --- | --- |
@@ -81,25 +93,28 @@ NODE_PATH="D:/deepseek专用/node_modules" node verify.js
 | `generate_doc` | 请假条 / 申请 / 通知模板 | 文书草稿 |
 | `finish` | 汇总全部产物 | 可下载 `.md` 报告 |
 
-## 六、文件结构
+## 七、文件结构
 
 ```
-index.html      页面骨架（10 个模块）
-style.css       浅色樱花玻璃主题
-js/tools.js     工具实现 + localStorage 账本 + SRS 词库
-js/agent.js     ReAct 调度 + 真实模型适配 + 降级
-js/pptx.js      纯前端 PPTX / 演示 HTML 生成器
-js/pet.js       小云动态桌宠接入层（渲染内核来自旧工作台新版）
-js/app.js       UI 交互 + 学习工作台复刻 + 12 项自检
-assets/         鲸鱼娘吉祥物 / 图标 / 背景（复用学习工作台素材）
-verify.js       CDP 端到端验收
-verify_pet.js   桌宠渲染 / 眼睛 / 互动验收
-verify_pptx.js  PPTX 包结构校验
-shot.js         界面截图
-README.md       本说明
+index.html          页面骨架（11 个模块）
+style.css           浅色樱花玻璃主题
+js/tools.js         工具实现 + localStorage 账本 + SRS 词库
+js/agent.js         ReAct 调度 + 真实模型适配 + 降级
+js/pptx.js          纯前端 PPTX / 演示 HTML 生成器
+js/pet.js           小云动态桌宠接入层（两处舞台，渲染内核来自旧工作台新版）
+js/game.js          C 语言闯关逻辑（15 关 / 344 题）
+js/app.js           UI 交互 + 学习工作台复刻 + 12 项自检
+assets/data/        C 语言题库与笔记（旧工作台原数据）
+assets/whale/       桌宠渲染器与贴图（Pal-AI-Lab/Coopanion, GPL-3.0）
+verify.js           CDP 端到端验收
+verify_pet.js       桌宠渲染 / 眼睛 / 互动验收
+verify_game.js      C 语言闯关验收
+verify_live.js      线上地址验收
+deploy_github.py    GitHub Pages 部署脚本（Git Data API）
+README.md           本说明
 ```
 
-## 七、已知边界（如实说明）
+## 八、已知边界（如实说明）
 
 - **演示模式的工具选择是规则模拟**，不是真实大模型推理；真实推理需切到「真实模型」并填写 API。
 - **录音转写**依赖浏览器的 SpeechRecognition（Chrome / Edge 可用，需授权麦克风）；不支持时可用内置示例录音，功能链完整。
