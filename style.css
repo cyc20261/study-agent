@@ -372,3 +372,33 @@ textarea{resize:vertical;line-height:1.65;width:100%}
   .mon-fighter img{width:98px;height:98px}
   .hp-name{font-size:10px}.battle-title{font-size:10.5px}
 }
+
+/* ===== 模块级智能体：每个功能模块一条独立 ReAct 闭环 ===== */
+.mod-agent{
+  border:1px solid rgba(124,108,240,.32);
+  background:linear-gradient(120deg,rgba(247,244,255,.96),rgba(255,247,251,.93));
+  box-shadow:0 10px 28px rgba(84,65,135,.13);
+}
+.mod-agent .card-head h3{color:#5a45c9}
+.mod-agent .ma-src{color:#6a55c4}
+.ma-ctrl{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.ma-ctrl .ma-goal{flex:1;min-width:220px;font-size:12.5px}
+.ma-ctrl .btn{white-space:nowrap}
+.ma-body{margin-top:10px}
+.ma-trail{max-height:330px}
+.ma-delivery{margin-top:12px;border-top:1px dashed var(--line);padding-top:12px}
+.ma-delivery .report{max-height:250px}
+.ma-battle{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  background:linear-gradient(180deg,#eef0ff,#ffeef4);
+  border:1px solid rgba(124,108,240,.2);border-radius:14px;
+  padding:10px 14px;margin:4px 0 10px;
+}
+.ma-hp{display:flex;align-items:center;gap:7px;flex:1;min-width:160px;font-size:11px;font-weight:700;color:#4a3e7e}
+.ma-hp .hp-track{flex:1;min-width:60px}
+.ma-hp b{font-size:11px;min-width:26px;text-align:center;color:#5d5872;font-variant-numeric:tabular-nums}
+.ma-vs{font-size:11px;color:#6a55c4;font-weight:700;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:760px){
+  .ma-ctrl{flex-direction:column;align-items:stretch}
+  .ma-battle{flex-direction:column;align-items:stretch}
+}

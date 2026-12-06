@@ -97,6 +97,137 @@
   function stepHtml(cls, head, body) {
     return `<div class="step ${cls}"><div class="st-head">${head}</div><div class="st-body">${esc(body)}</div></div>`;
   }
+
+  /* ---------- 模块级智能体：8 个功能模块各自一条可验收的 ReAct 闭环 ---------- */
+  const MOD_INPUT = {
+    text: '#textInput', notes: null, audio: '#recText', defense: '#defenseTopic',
+    game: null, resume: '#rProjects', srt: '#srtText', ppt: '#textInput'
+  };
+  const maReports = {};
+  function moduleInput(id) {
+    const sel = MOD_INPUT[id]; if (!sel) return '';
+    const el = $(sel); return el ? String(el.value || '').trim() : '';
+  }
+  function injectModuleAgents() {
+    Object.keys(SA.MODULES).forEach(id => {
+      const view = $('#view-' + id), def = SA.MODULES[id];
+      if (!view) return;
+      const card = document.createElement('div');
+      card.className = 'card mod-agent';
+      card.dataset.mod = id;
+      card.innerHTML = `
+        <div class="card-head">
+          <h3>🤖 智能体模式 · ${esc(def.name)}</h3>
+          <span class="muted">ReAct 闭环 · <b class="ma-src">本地模拟</b> · ${def.tools.length} 个可点名工具</span>
+        </div>
+        <div class="ma-ctrl">
+          <input class="ma-goal" value="${esc(def.goal)}" aria-label="智能体目标">
+          <button class="btn primary ma-run">▶ 让智能体接管本模块</button>
+          <button class="btn ghost ma-toggle" hidden>收起轨迹</button>
+        </div>
+        ${id === 'game' ? `<div class="ma-battle" hidden>
+          <div class="ma-hp"><span>🐳 小云</span><div class="hp-track"><i class="hp-fill pet ma-pet-hp" style="width:100%"></i></div><b class="ma-pet-n">100</b></div>
+          <div class="ma-vs">等待智能体开局…</div>
+          <div class="ma-hp"><span>👹 小恶魔</span><div class="hp-track"><i class="hp-fill mon ma-mon-hp" style="width:100%"></i></div><b class="ma-mon-n">100</b></div>
+        </div>` : ''}
+        <div class="ma-body" hidden>
+          <div class="ma-trail trail"></div>
+          <div class="ma-delivery" hidden>
+            <div class="card-head"><h3>交付报告</h3><span class="muted ma-meta"></span></div>
+            <pre class="report ma-report"></pre>
+            <button class="btn ghost ma-download">下载 .md</button>
+          </div>
+        </div>
+        <div class="tip">工具由智能体逐轮点名，上一步输出回喂为下一步输入；本模块原有手动按钮仍可单独使用。</div>`;
+      view.insertBefore(card, view.firstChild);
+    });
+    $('.content').addEventListener('click', e => {
+      const run = e.target.closest('.ma-run');
+      if (run) { runModuleAgent(run.closest('.mod-agent').dataset.mod); return; }
+      const tog = e.target.closest('.ma-toggle');
+      if (tog) {
+        const body = tog.closest('.mod-agent').querySelector('.ma-body');
+        body.hidden = !body.hidden; tog.textContent = body.hidden ? '展开轨迹' : '收起轨迹';
+        return;
+      }
+      const dl = e.target.closest('.ma-download');
+      if (dl) {
+        const id = dl.closest('.mod-agent').dataset.mod;
+        download(`${SA.MODULES[id].name}-智能体报告.md`, maReports[id] || '暂无报告', 'text/markdown;charset=utf-8');
+        return;
+      }
+    });
+  }
+  function updateMaBattle(card, d) {
+    const b = card.querySelector('.ma-battle'); if (!b) return;
+    b.hidden = false;
+    const p = Math.max(0, d.petHp == null ? 100 : d.petHp), m = Math.max(0, d.monHp == null ? 100 : d.monHp);
+    b.querySelector('.ma-pet-hp').style.width = p + '%';
+    b.querySelector('.ma-mon-hp').style.width = m + '%';
+    b.querySelector('.ma-pet-n').textContent = p;
+    b.querySelector('.ma-mon-n').textContent = m;
+    b.querySelector('.ma-vs').textContent = (d.rounds || []).map(r => r.ok ? '👊 小云出拳命中' : '💢 怪物反击').join(' · ') + ` → 小云 ${p} / 怪物 ${m}`;
+  }
+  function applyModuleResult(id, produced) {
+    refresh();
+    const o = produced || {};
+    if ((id === 'text' || id === 'ppt') && (o.make_ppt || o.summarize_text || o.polish_text)) {
+      const p = o.make_ppt || o.summarize_text || o.polish_text;
+      if ($('#textOutput')) { $('#textOutput').textContent = p.text; $('#textMeta').textContent = '智能体产物 · ' + p.text.length + ' 字'; }
+    }
+    if (id === 'audio' && o.transcribe_audio && !$('#recText').value.trim()) $('#recText').value = o.transcribe_audio.text;
+    if (id === 'srt' && o.make_srt) { $('#srtOut').textContent = o.make_srt.text; $('#srtMeta').textContent = (o.make_srt.data.lines || 0) + ' 条字幕 · 智能体生成'; }
+    if (id === 'resume' && (o.polish_text || o.make_resume)) $('#resumeOut').textContent = (o.polish_text || o.make_resume).text;
+    if (id === 'game' && window.SA.game) SA.game.renderMap();
+    renderNotes(); renderWrong(); renderDeck(); renderDash();
+  }
+  async function runModuleAgent(id) {
+    if (SA.agent.running) { toast('已有智能体在运行，请稍候'); return; }
+    const card = document.querySelector(`.mod-agent[data-mod="${id}"]`);
+    if (!card) return;
+    const def = SA.MODULES[id];
+    const goal = card.querySelector('.ma-goal').value.trim();
+    const trail = card.querySelector('.ma-trail'), body = card.querySelector('.ma-body');
+    const toggle = card.querySelector('.ma-toggle'), runBtn = card.querySelector('.ma-run');
+    body.hidden = false; toggle.hidden = false; toggle.textContent = '收起轨迹';
+    trail.innerHTML = ''; card.querySelector('.ma-delivery').hidden = true;
+    runBtn.disabled = true;
+    const produced = {};
+    let lastReport = '';
+    try {
+      await SA.agent.runModule(id, goal, moduleInput(id), ev => {
+        if (ev.type === 'start') {
+          card.querySelector('.ma-src').textContent = ev.decisionSource;
+          trail.innerHTML += stepHtml('', `目标 · 模块：${ev.moduleName} · 决策来源：${ev.decisionSource}`, ev.goal);
+          trail.innerHTML += stepHtml('obs', '本模块工具域', ev.tools.join(' → '));
+          if (window.SA.pet) SA.pet.cheer();
+        }
+        if (ev.type === 'thought') trail.innerHTML += stepHtml(ev.degraded ? 'obs' : '', `第 ${ev.step} 轮 · 思考（${ev.source}${ev.degraded ? ' · 已降级' : ''}）`, ev.text);
+        if (ev.type === 'tool') {
+          const args = Object.assign({}, ev.args);
+          if (typeof args.text === 'string' && args.text.length > 60) args.text = `@current → ${args.text.length} 字`;
+          trail.innerHTML += `<div class="step"><div class="st-head">第 ${ev.step} 轮 · 工具调用</div><div class="st-body">${esc(ev.name)} <span class="muted">(${esc(ev.label)})</span>\n${esc(JSON.stringify(args).slice(0, 300))}</div></div>`;
+        }
+        if (ev.type === 'obs') {
+          trail.innerHTML += stepHtml('obs', '观察 · 工具返回' + (ev.name ? `（${esc(ev.name)}）` : ''), ev.text);
+          if (ev.name) produced[ev.name] = { text: ev.text, kind: ev.kind, data: ev.data || {} };
+          if (ev.kind === 'c_grade') updateMaBattle(card, ev.data || {});
+        }
+        if (ev.type === 'finish') {
+          lastReport = ev.report; maReports[id] = ev.report;
+          card.querySelector('.ma-delivery').hidden = false;
+          card.querySelector('.ma-report').textContent = ev.report;
+          card.querySelector('.ma-meta').textContent = `${ev.outputs.length - 1} 次工具调用 · ${ev.decisionSource}`;
+          trail.innerHTML += stepHtml('fin', '交付', '报告已生成，可下载。');
+          if (window.SA.pet) SA.pet.done(ev.outputs.length - 1);
+        }
+        trail.scrollTop = trail.scrollHeight;
+      });
+      refresh(); applyModuleResult(id, produced);
+      toast(def.name + ' · 智能体闭环完成');
+    } catch (e) { trail.innerHTML += stepHtml('obs', '错误', String(e && e.message || e)); toast('运行失败：' + (e.message || e)); }
+    finally { runBtn.disabled = false; }
+  }
   async function runAgent(goal, text) {
     switchView('agent');
     const trail = $('#trail');
@@ -312,7 +443,7 @@
   $('#btnSelfTest2').addEventListener('click', selfTest);
 
   async function selfTest() {
-    const box = $('#auditBox'); box.innerHTML = '<div class="empty">正在运行 12 项验收检查…</div>';
+    const box = $('#auditBox'); box.innerHTML = '<div class="empty">正在运行 16 项验收检查…</div>';
     const results = [];
     const check = (name, fn) => {
       try {
@@ -341,6 +472,34 @@
     } catch (e) { trailMsg = e.message; }
     results.push(['11. ReAct 闭环（思考→工具→观察→交付）', trailOk, trailMsg]);
     check('12. 数据可导出序列化', () => JSON.stringify(SA.load()).length > 100);
+    const mods = Object.keys(SA.MODULES || {});
+    check('13. 功能模块智能体覆盖率', () => {
+      const cards = document.querySelectorAll('.mod-agent').length;
+      return cards === mods.length && mods.length >= 8 ? `${cards}/${mods.length} 模块均有独立 ReAct 入口` : false;
+    });
+    check('14. 模块工具均可被点名执行', () => {
+      const missing = [];
+      mods.forEach(m => SA.MODULES[m].tools.forEach(t => { if (!SA.tools[t]) missing.push(m + ':' + t); }));
+      if (missing.length) return false;
+      return `${mods.reduce((n, m) => n + SA.MODULES[m].tools.length, 0)} 个工具全部已注册`;
+    });
+    // 15：真实跑一遍 C 语言模块智能体，验证「诊断→出题→判题→精讲→错题→计划→快照」闭环
+    let cOk = false, cMsg = '';
+    try {
+      const evs = [], tools = [];
+      await SA.agent.runModule('game', '诊断薄弱点并出题陪练', '', e => {
+        evs.push(e.type);
+        if (e.type === 'tool' && e.name && e.name.indexOf('c_') === 0) tools.push(e.name);
+      });
+      const need = ['c_diagnose', 'c_pick_question', 'c_grade', 'c_explain', 'c_wrongbook', 'c_study_plan', 'c_progress'];
+      cOk = ['thought', 'tool', 'obs', 'finish'].every(k => evs.indexOf(k) >= 0) && need.every(t => tools.indexOf(t) >= 0);
+      cMsg = cOk ? `7 个 C 陪练工具全被点名，共 ${tools.length} 次 C 工具调用` : 'C 模块闭环缺环节/缺工具：' + tools.join(',');
+    } catch (e) { cMsg = e.message; }
+    results.push(['15. C 语言模块智能体闭环（诊断→出题→判题→精讲→错题→计划）', cOk, cMsg]);
+    check('16. 交付报告标注模块与决策来源', () => {
+      const r = SA.load().lastReport || '';
+      return r.includes('**模块**') && r.includes('**决策来源**') ? '字段齐全' : false;
+    });
     box.innerHTML = results.map(([n, ok, m]) => `<div class="${ok ? '' : 'fail'}">${ok ? '✅' : '❌'} ${n} · ${esc(m)}</div>`).join('');
     const pass = results.filter(r => r[1]).length;
     toast(`验收自检：${pass}/${results.length} 通过`);
@@ -351,12 +510,14 @@
   /* ---------- 初始化 ---------- */
   $('#routeList').innerHTML = [
     '打开「智能体工作台」，点示例芯片「润色并生成 PPT」，观察逐轮思考 / 工具 / 观察 / 交付。',
-    '切换到「文本工具」，粘贴任意课程文本，依次点润写、摘要、审校、思维导图，看结果实时变化。',
-    '打开「录音转写」，点「用示例录音」，再点「交给智能体：摘要 + 笔记」，确认链路可跨模块。',
-    '打开「答辩模拟」，生成 3 道题，写短答案触发错题本，再点「已重做」确认闭环。',
+    '任意切换到一个功能模块（文本 / 笔记 / 录音 / 答辩 / C 语言 / 简历 / 字幕 / PPT）：每页顶部都有「🤖 智能体模式」，点「让智能体接管本模块」，看该模块自己的 ReAct 闭环与交付报告。',
+    '重点看「C 语言闯关」：智能体依次点名 学情诊断 → 针对性出题 → 判题与战斗结算 → 错题精讲 → 错题归档 → 复习计划 → 进度快照，陪练战况血条随判题实时变化。',
+    '切换到「文本工具」，粘贴任意课程文本，依次点润写、摘要、审校、思维导图，对照手动按钮与智能体两条路径。',
+    '打开「录音转写」，点「用示例录音」，再让该模块的智能体接管，确认摘要 / 笔记 / 字幕产物写回页面。',
     '打开「PPT 演播室」，分别导出「演示 HTML」与「.pptx」，确认产物可下载。',
-    '打开「设置与验收」，点「运行验收自检」，12 项全绿即为可验收。'
+    '打开「设置与验收」，点「运行验收自检」，16 项全绿即为可验收（含 8/8 模块智能体覆盖率与 C 语言闭环）。'
   ].map(x => `<li>${x}</li>`).join('');
+  injectModuleAgents();
   syncSettings(); renderDash(); renderTools(); renderNotes(); renderDeck(); renderWrong();
   if (window.SA.pet) SA.pet.init();
 })();

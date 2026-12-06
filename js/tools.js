@@ -247,7 +247,7 @@
     label: '交付', desc: '汇总本轮工具产物为可下载的验收报告',
     run(a, ctx) {
       const outs = ctx.outputs || [];
-      const text = `# 智能体交付报告\n\n**目标**：${ctx.goal}\n**决策来源**：${ctx.decisionSource}\n**工具调用**：${outs.length} 次\n**生成时间**：${new Date().toLocaleString('zh-CN')}\n\n` +
+      const text = `# 智能体交付报告\n\n**模块**：${ctx.moduleName || '智能体工作台'}\n**目标**：${ctx.goal}\n**决策来源**：${ctx.decisionSource}\n**工具调用**：${outs.length} 次\n**生成时间**：${new Date().toLocaleString('zh-CN')}\n\n` +
         outs.map((o, i) => `## ${i + 1}. ${o.title}\n\n\`\`\`\n${o.text.slice(0, 1600)}\n\`\`\`\n`).join('\n') +
         `\n---\n验收口径：每一步工具由${ctx.decisionSource === '真实模型' ? '模型' : '本地模拟决策'}点名，执行结果作为观察回喂后继续决策。`;
       ctx.state.lastReport = text;
