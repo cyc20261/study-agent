@@ -132,15 +132,25 @@
     }
   }
 
-  async function init() {
+  function mountBoth() {
     const a = $('#aiFab');
-    await mount(a, {
+    return mount(a, {
       petG: $('#petG'), shadowEl: $('#petShadow'), fxG: $('#petFx'), stage: $('#petStage'), fallback: $('#fabFallback')
-    }, 0, .52);
-    const g = $('#gameAiFab');
-    if (g) await mount(g, {
-      petG: $('#gamePetG'), shadowEl: $('#gamePetShadow'), fxG: $('#gamePetFx'), stage: $('#gamePetStage'), fallback: $('#gameFabFallback')
+    }, 0, .52).then(() => {
+      const g = $('#gameAiFab');
+      if (g) return mount(g, {
+        petG: $('#gamePetG'), shadowEl: $('#gamePetShadow'), fxG: $('#gamePetFx'), stage: $('#gamePetStage'), fallback: $('#gameFabFallback')
+      });
     });
+  }
+
+  async function init() {
+    await mountBoth();
+    // 线上冷缓存下首次挂载可能因 DOM / 图集尚未就绪而静默失败，延后补挂一次
+    if (!instances.length) {
+      await new Promise(r => setTimeout(r, 700));
+      if (!instances.length) await mountBoth();
+    }
     document.addEventListener('visibilitychange', () => {
       instances.forEach(i => {
         if (document.hidden) { if (i.raf) { cancelAnimationFrame(i.raf); i.raf = null; } }
