@@ -38,8 +38,8 @@
       <div class="crumb"><span id="crumb">学习总览</span><small id="todayLabel"></small></div>
       <div class="top-actions">
         <select id="modeSelect" title="决策来源">
-          <option value="demo">演示模式（本地模拟决策）</option>
-          <option value="api">真实模型（自定义 API）</option>
+          <option value="demo">演示模式（观察驱动策略决策器 · 离线 0 token）</option>
+          <option value="api">真实模型（LLM 自主决策 · 自定义 API）</option>
         </select>
         <button class="btn ghost" id="btnExportAll">导出数据</button>
         <button class="btn primary" id="btnSelfTest">验收自检</button>
@@ -104,14 +104,14 @@
         <div class="agent-layout">
           <div class="agent-left">
             <div class="card">
-              <div class="card-head"><h3>给小云一句话</h3><span class="muted" id="decisionSrc">决策来源：本地模拟</span></div>
+              <div class="card-head"><h3>给小云一句话</h3><span class="muted" id="decisionSrc">决策来源：本地策略决策器（观察驱动）</span></div>
               <textarea id="agentGoal" rows="4" placeholder="例如：把下面这段课程论文润色后生成 PPT，再记一页笔记"></textarea>
               <textarea id="agentText" rows="7" placeholder="可选：粘贴要处理的文本（留空会用示例素材）"></textarea>
               <div class="row gap">
                 <button class="btn primary" id="btnRunAgent">▶ 运行智能体</button>
                 <button class="btn ghost" id="btnClearAgent">清空</button>
               </div>
-              <div class="tip">演示模式全程离线、0 token；工具本身真实执行。切换到真实模型后，每一步工具由模型点名。</div>
+              <div class="tip">演示模式全程离线、0 token：由「观察驱动的本地策略决策器」依据每步真实返回自主选工具、提前结束或失败改道，工具本身真实执行。切到真实模型后由 LLM 逐轮自主决策，可跨模块组合工具。</div>
             </div>
             <div class="card">
               <div class="card-head"><h3>可用工具</h3><span class="muted" id="toolCount"></span></div>
@@ -333,7 +333,7 @@
               <label class="full">模型名<input id="cfgModel" placeholder="deepseek-chat"></label>
             </div>
             <div class="row gap"><button class="btn ghost" id="btnSaveCfg">保存设置</button><button class="btn ghost" id="btnTestConn">测试连接</button></div>
-            <div class="tip" id="cfgTip">演示模式不需要任何密钥，断网可用；真实模型模式下每轮由模型输出 {thought, tool, args}。</div>
+            <div class="tip" id="cfgTip">演示模式不需要任何密钥，断网可用：策略决策器读观察后打分选工具，不是固定流水线。真实模型模式下由 LLM 每轮输出 {thought, tool, args}，允许跨模块自由组合。</div>
           </div>
           <div class="card">
             <div class="card-head"><h3>数据与验收</h3><span class="muted">全部数据存于本机</span></div>

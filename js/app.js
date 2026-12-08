@@ -118,7 +118,7 @@
       card.innerHTML = `
         <div class="card-head">
           <h3>🤖 智能体模式 · ${esc(def.name)}</h3>
-          <span class="muted">ReAct 闭环 · <b class="ma-src">本地模拟</b> · ${def.tools.length} 个可点名工具</span>
+          <span class="muted">ReAct 闭环 · <b class="ma-src">本地策略决策器</b> · ${def.tools.length} 个可点名工具</span>
         </div>
         <div class="ma-ctrl">
           <input class="ma-goal" value="${esc(def.goal)}" aria-label="智能体目标">
@@ -420,8 +420,8 @@
     $('#cfgEndpoint').value = state.settings.endpoint || '';
     $('#cfgKey').value = state.settings.key || '';
     $('#cfgModel').value = state.settings.model || 'deepseek-chat';
-    $('#sideMode').textContent = (state.settings.mode === 'api' && state.settings.endpoint && state.settings.key) ? '真实模型模式' : '演示模式 · 离线可跑';
-    $('#decisionSrc').textContent = '决策来源：' + ((state.settings.mode === 'api' && state.settings.endpoint && state.settings.key) ? '真实模型' : '本地模拟');
+    $('#sideMode').textContent = (state.settings.mode === 'api' && state.settings.endpoint && state.settings.key) ? 'LLM 自主决策模式' : '演示模式 · 观察驱动策略决策器';
+    $('#decisionSrc').textContent = '决策来源：' + ((state.settings.mode === 'api' && state.settings.endpoint && state.settings.key) ? 'LLM 自主决策（真实模型）' : '本地策略决策器（观察驱动）');
   }
   $('#modeSelect').addEventListener('change', () => {
     const s2 = SA.load(); s2.settings.mode = $('#modeSelect').value; SA.save(s2); syncSettings();
@@ -443,7 +443,7 @@
   $('#btnSelfTest2').addEventListener('click', selfTest);
 
   async function selfTest() {
-    const box = $('#auditBox'); box.innerHTML = '<div class="empty">正在运行 16 项验收检查…</div>';
+    const box = $('#auditBox'); box.innerHTML = '<div class="empty">正在运行 19 项验收检查…</div>';
     const results = [];
     const check = (name, fn) => {
       try {
@@ -484,8 +484,11 @@
       return `${mods.reduce((n, m) => n + SA.MODULES[m].tools.length, 0)} 个工具全部已注册`;
     });
     // 15：真实跑一遍 C 语言模块智能体，验证「诊断→出题→判题→精讲→错题→计划→快照」闭环
+    // 决策器是观察驱动的：若沿用前面模块留下的 agentSession（已有题目/错题）会主动跳过出题环节，
+    // 所以先清空陪练会话、从初始状态验证完整闭环——这本身也印证「观察不同 → 工具链不同」。
     let cOk = false, cMsg = '';
     try {
+      const st0 = SA.load(); if (st0.game) st0.game.agentSession = null; SA.save(st0);
       const evs = [], tools = [];
       await SA.agent.runModule('game', '诊断薄弱点并出题陪练', '', e => {
         evs.push(e.type);
@@ -499,6 +502,29 @@
     check('16. 交付报告标注模块与决策来源', () => {
       const r = SA.load().lastReport || '';
       return r.includes('**模块**') && r.includes('**决策来源**') ? '字段齐全' : false;
+    });
+    // 17~19：把「是不是真智能体」变成可自动验证的三条硬指标
+    check('17. 决策随观察变化（非固定流水线）', () => {
+      const base = () => ({ goal: '诊断薄弱点并出题陪练', module: 'game', moduleName: 'C 语言闯关',
+        used: ['c_diagnose', 'c_pick_question', 'c_grade'],
+        outputs: [{ title: '判题', text: '回合结算', kind: 'c_grade', data: {} }],
+        work: '', state: SA.load(), history: [], errors: [] });
+      const a = base(); a.state.game = a.state.game || {}; a.state.game.agentSession = { wrong: [{ q: 'x' }], qs: [{}], weak: ['指针'] };
+      const b = base(); b.state.game = b.state.game || {}; b.state.game.agentSession = { wrong: [], qs: [{}], weak: ['指针'] };
+      const da = SA.agent.decide(a), db = SA.agent.decide(b);
+      return da.tool !== db.tool ? `答错→${da.tool} / 全对→${db.tool}` : false;
+    });
+    check('18. 目标达成可自主提前终止', () => {
+      const ctx = { goal: '把这段文本润色后生成PPT', used: ['polish_text', 'make_ppt'],
+        outputs: [{ title: '润色', text: 'x', kind: 'polish' }, { title: 'PPT', text: 'y', kind: 'ppt' }],
+        work: 'abc', state: SA.load(), history: [], errors: [] };
+      return SA.agent.decide(ctx).tool === 'finish' ? '不必跑完整条链，观察确认达成即交付' : false;
+    });
+    check('19. 工具失败可观察并改道', () => {
+      const ctx = { goal: '润色并生成PPT', used: [], outputs: [], work: SA.sampleText, state: SA.load(), history: [],
+        errors: [{ tool: 'polish_text', msg: 'boom' }, { tool: 'polish_text', msg: 'boom' }] };
+      const d = SA.agent.decide(ctx);
+      return d.tool !== 'polish_text' && d.thought.includes('改道') ? `避开失败工具，改选 ${d.tool}` : false;
     });
     box.innerHTML = results.map(([n, ok, m]) => `<div class="${ok ? '' : 'fail'}">${ok ? '✅' : '❌'} ${n} · ${esc(m)}</div>`).join('');
     const pass = results.filter(r => r[1]).length;
@@ -515,7 +541,7 @@
     '切换到「文本工具」，粘贴任意课程文本，依次点润写、摘要、审校、思维导图，对照手动按钮与智能体两条路径。',
     '打开「录音转写」，点「用示例录音」，再让该模块的智能体接管，确认摘要 / 笔记 / 字幕产物写回页面。',
     '打开「PPT 演播室」，分别导出「演示 HTML」与「.pptx」，确认产物可下载。',
-    '打开「设置与验收」，点「运行验收自检」，16 项全绿即为可验收（含 8/8 模块智能体覆盖率与 C 语言闭环）。'
+    '打开「设置与验收」，点「运行验收自检」，**19 项全绿**即为可验收。其中第 17~19 项直接验证「决策随观察变化」「目标达成提前终止」「失败改道」，回答「这到底是不是智能体」。'
   ].map(x => `<li>${x}</li>`).join('');
   injectModuleAgents();
   syncSettings(); renderDash(); renderTools(); renderNotes(); renderDeck(); renderWrong();

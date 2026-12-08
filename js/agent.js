@@ -33,21 +33,7 @@
     return ['transcribe_audio', 'summarize_text', 'make_note'];
   }
 
-  function mockDecision(ctx) {
-    const plan = planFor(ctx.goal, ctx.work.length > 60);
-    const next = plan.find(k => !ctx.used.includes(k));
-    if (!next || ctx.used.length >= 6 || ctx.outputs.length >= 6) {
-      return { thought: '目标涉及的工具都已执行，观察结果已经足够，结束循环并汇总交付物。', tool: 'finish', args: {} };
-    }
-    const last = ctx.outputs[ctx.outputs.length - 1];
-    const obs = last ? `上一步「${last.title}」返回 ${last.text.length} 字，可作为下一步输入。` : `当前工作文本 ${ctx.work.length} 字。`;
-    let thought = `${obs}围绕目标「${ctx.goal.slice(0, 28)}」，${LABEL[next] || '继续处理'}，因此本轮点名 ${SA.tools[next].label}。`;
-    const args = { text: '@current' };
-    if (next === 'transcribe_audio') args.source = '示例录音';
-    if (next === 'make_ppt') args.title = ctx.goal.slice(0, 24);
-    if (next === 'defense_quiz' || next === 'make_resume' || next === 'generate_doc') args.goal = ctx.goal;
-    return { thought, tool: next, args };
-  }
+  function mockDecision(ctx) { return decide(ctx); }
 
   function parseDecision(raw) {
     let s = String(raw || '').trim();
@@ -61,10 +47,18 @@
 
   async function modelDecision(ctx, names) {
     const cfg = ctx.state.settings;
-    const meta = names ? SA.TOOL_META.filter(t => names.indexOf(t.name) >= 0) : SA.TOOL_META;
-    const list = meta.map(t => `${t.name}(${t.desc})`).join('\n');
-    const scope = ctx.moduleName ? `当前模块：${ctx.moduleName}。只从下面的模块工具域里选，不要选其它工具。\n` : '';
-    const sys = `你是学习工作台的工具决策器。每一轮只输出一个 JSON 对象，格式：{"thought":"简短说明为什么选这个工具","tool":"工具名或 finish","args":{"text":"@current"}}。\n${scope}可用工具：\n${list}\n规则：每次只选一个工具；需要长文本时 args.text 必须写 "@current"，禁止复制原文；根据目标按需组合工具，最后调用 finish。不要输出 JSON 以外内容。`;
+    const list = SA.TOOL_META.map(t => `${t.name}(${t.desc})`).join('\n');
+    const rec = names && names.length ? `本模块推荐工具：${names.join(', ')}。` : '';
+    const scope = ctx.moduleName
+      ? `当前模块：${ctx.moduleName}。${rec} 下面是全部可用工具；你可以根据观察自主选择任意一个，允许跨模块组合，也可以在目标达成时提前结束。\n`
+      : '';
+    const sys = `你是学习工作台的自主决策器。每一轮只输出一个 JSON 对象：{"thought":"简短说明观察到了什么、为什么选这个工具、为什么现在不停","tool":"工具名或 finish","args":{"text":"@current"}}。
+${scope}可用工具：\n${list}
+决策规则：
+1. 先读「历史观察」，根据上一步真实返回的内容决定下一步；不要按列表顺序机械执行。
+2. 如果观察显示目标已经达成，直接输出 tool=finish；如果某步失败或结果不理想，可以换工具或重试。
+3. 每次只选一个工具；需要长文本时 args.text 必须写 "@current"，禁止复制原文。
+4. 工具名必须来自上面的可用工具（或 finish）。不要输出 JSON 以外内容。`;
     const hist = ctx.history.slice(-6).map(h => `${h.role}: ${h.content.slice(0, 160)}`).join('\n');
     const body = {
       model: cfg.model || 'deepseek-chat', temperature: 0.2,
@@ -88,7 +82,7 @@
       } catch (e) { lastErr = e; }
     }
     const d = mockDecision(ctx);
-    d.thought = '模型调用失败（' + (lastErr && lastErr.message) + '），已降级为本地模拟决策：' + d.thought;
+    d.thought = '模型调用失败（' + (lastErr && lastErr.message) + '），已降级为本地策略决策器：' + d.thought;
     ctx.degraded = true;
     return d;
   }
@@ -156,22 +150,93 @@
     c_progress: '取一次进度快照，作为交付报告的数据依据'
   };
 
-  function moduleMockDecision(ctx) {
-    const def = MODULES[ctx.module], plan = def.tools;
-    const next = plan.find(k => ctx.used.indexOf(k) < 0);
-    if (!next || ctx.used.length >= 9 || ctx.outputs.length >= 9) {
-      return { thought: `本模块（${def.name}）的 ${plan.length} 个工具已全部执行，观察结果足以交付，结束循环并汇总报告。`, tool: 'finish', args: {} };
-    }
-    const last = ctx.outputs[ctx.outputs.length - 1];
-    const obs = last
-      ? `上一步「${last.title}」返回 ${last.text.length} 字，关键观察：${last.text.replace(/\s+/g, ' ').slice(0, 68)}…`
-      : `已接收本模块输入 ${ctx.work.length} 字。`;
-    const why = WHY[next] || LABEL[next] || '继续处理当前工作文本';
+  /* ---------- 观察驱动的策略决策器 ----------
+     工具选择不再按预设数组顺序，而是每轮读取上一步真实返回（文本 / data / 会话状态 / 失败记录），
+     在「未执行且满足触发条件」的候选里按匹配度打分选最高分；目标达成时可提前 finish，
+     工具失败时会降分改道。因此不同的观察会产生不同的工具链，这是可自动验证的自主决策。 */
+  function observe(ctx) {
+    const outs = ctx.outputs || [];
+    const last = outs[outs.length - 1] || null;
+    const s = ctx.state || SA.load();
     return {
-      thought: `${obs} 结合目标「${ctx.goal.slice(0, 26)}」，${why}，因此本轮点名 ${SA.tools[next].label}（${next}）。`,
-      tool: next, args: moduleArgs(next, ctx)
+      goal: ctx.goal || '', work: ctx.work || '',
+      used: (ctx.used || []).slice(), outputs: outs.slice(), last,
+      kind: (last && last.kind) || '', data: (last && last.data) || {},
+      text: (last && last.text) || '',
+      state: s, session: (s.game && s.game.agentSession) || {},
+      errors: (ctx.errors || []).slice(),
+      failed: !!(last && /失败|错误|异常|暂无|没有/.test(String(last.text || '').slice(0, 36)))
     };
   }
+  function goalScore(name, o) {
+    const g = String(o.goal || '').toLowerCase();
+    return (KW[name] || []).reduce((n, k) => n + (g.indexOf(String(k).toLowerCase()) >= 0 ? 4 : 0), 0);
+  }
+  const POLICY = {
+    transcribe_audio: { when: o => o.work.length < 60 || /录音|转写|语音/.test(o.goal), score: () => 2, why: '当前工作文本不足，先取得录音素材' },
+    slim_text: { when: o => o.work.length > 300, why: '文本偏长，先降低冗余' },
+    polish_text: { why: '让表达更书面、更适合展示' },
+    proofread_text: { why: '交付前做一次校对，观察是否还有标点与长句问题' },
+    summarize_text: { why: '从长文里提炼要点' },
+    mindmap_text: { why: '把结构画成大纲便于记忆' },
+    make_note: { why: '把结果沉淀成可复习的笔记' },
+    make_ppt: { why: '把内容组织成幻灯片' },
+    make_srt: { why: '把文本打成带时间轴的字幕' },
+    defense_quiz: { why: '按答辩场景出题演练' },
+    make_resume: { why: '按结构化信息生成简历' },
+    generate_doc: { why: '按目标起草文书' },
+    c_diagnose: { score: () => 3, why: WHY.c_diagnose },
+    c_pick_question: { when: o => (o.session.qs || []).length === 0, score: () => 2.6, why: WHY.c_pick_question },
+    c_grade: { when: o => (o.session.qs || []).length > 0, score: () => 2.3, why: WHY.c_grade },
+    c_explain: { when: o => (o.session.wrong || []).length > 0, score: () => 2.0, why: WHY.c_explain },
+    c_wrongbook: { when: o => (o.session.wrong || []).length > 0, score: () => 1.9, why: WHY.c_wrongbook },
+    c_study_plan: { score: () => 1.8, why: WHY.c_study_plan },
+    c_progress: { score: () => 1.7, why: WHY.c_progress }
+  };
+  function obsLine(o) {
+    if (!o.last) return `尚无历史观察，当前工作文本 ${o.work.length} 字`;
+    const bits = [`上一步「${o.last.title}」返回 ${String(o.text).length} 字`];
+    const keys = Object.keys(o.data || {}).slice(0, 3);
+    if (keys.length) bits.push(`携带数据 ${keys.map(k => `${k}=${String(JSON.stringify(o.data[k])).slice(0, 32)}`).join(', ')}`);
+    if (o.session && o.session.wrong) bits.push(`陪练错题 ${o.session.wrong.length} 道`);
+    if (o.failed) bits.push('结果提示异常');
+    return bits.join('；') + '。';
+  }
+  function shouldFinish(o, candidates) {
+    if (!candidates.length) return true;
+    // 目标里点名的工具都已由观察确认完成 → 自主提前终止，不必跑完整条链
+    const hits = Object.keys(KW).filter(k => goalScore(k, o) > 0);
+    if (hits.length && hits.every(k => o.used.indexOf(k) >= 0) && o.outputs.length >= hits.length) return true;
+    return false;
+  }
+  function decide(ctx) {
+    const o = observe(ctx);
+    const domain = ctx.moduleName && MODULES[ctx.module] ? MODULES[ctx.module].tools.slice() : Object.keys(SA.tools);
+    const candidates = domain
+      .filter(n => n !== 'finish' && !!SA.tools[n] && o.used.indexOf(n) < 0)
+      .map(n => {
+        const p = POLICY[n] || {};
+        if (p.when && !p.when(o)) return null;
+        const failN = o.errors.filter(e => e.tool === n).length;
+        if (failN >= 2) return null; // 同一工具连续失败两次，改道
+        const base = typeof p.score === 'function' ? p.score(o) : (p.score != null ? p.score : 1);
+        return { name: n, score: +(base + goalScore(n, o) - failN * 6).toFixed(1), why: p.why || WHY[n] || LABEL[n] || '继续处理当前工作文本' };
+      })
+      .filter(Boolean)
+      .sort((a, b) => b.score - a.score);
+    if (shouldFinish(o, candidates)) {
+      return { thought: `${obsLine(o)} 目标「${o.goal.slice(0, 26)}」所需工具已由观察确认完成，因此不再继续调用，本轮直接 finish 交付。`, tool: 'finish', args: {} };
+    }
+    const pick = candidates[0];
+    if (!pick) return { thought: `${obsLine(o)} 已无满足触发条件的工具，结束循环。`, tool: 'finish', args: {} };
+    const alt = candidates[1] ? `，而非次优的 ${candidates[1].name}（${candidates[1].score} 分）` : '';
+    const retry = o.errors.length ? ` 注意：已有 ${o.errors.length} 次工具失败记录，本轮据此降分并改道；` : '';
+    return {
+      thought: `${obsLine(o)}${retry} 结合目标「${o.goal.slice(0, 26)}」，在 ${candidates.length} 个可用工具中 ${pick.name} 匹配度最高（${pick.score} 分）：${pick.why}${alt}。因此本轮点名 ${SA.tools[pick.name].label}（${pick.name}）。`,
+      tool: pick.name, args: moduleArgs(pick.name, ctx)
+    };
+  }
+  function moduleMockDecision(ctx) { return decide(ctx); }
 
   SA.agent = {
     running: false,
@@ -183,12 +248,12 @@
         goal: String(goal || '完成学习任务').trim(),
         work: String(text || '').trim() || (/(录音|转写|字幕)/.test(goal) ? '' : SA.sampleText),
         state, used: [], outputs: [], history: [],
-        decisionSource: state.settings.mode === 'api' && state.settings.endpoint && state.settings.key ? '真实模型' : '本地模拟'
+        decisionSource: state.settings.mode === 'api' && state.settings.endpoint && state.settings.key ? 'LLM 自主决策' : '本地策略决策器'
       };
       try {
         emit({ type: 'start', decisionSource: ctx.decisionSource, goal: ctx.goal });
         for (let step = 1; step <= 8; step++) {
-          const d = ctx.decisionSource === '真实模型' ? await modelDecision(ctx) : mockDecision(ctx);
+          const d = ctx.decisionSource === 'LLM 自主决策' ? await modelDecision(ctx) : mockDecision(ctx);
           emit({ type: 'thought', step, text: d.thought, source: ctx.decisionSource, degraded: !!ctx.degraded });
           if (d.tool === 'finish' || !SA.tools[d.tool]) {
             const fin = SA.invoke('finish', {}, ctx);
@@ -200,12 +265,22 @@
           }
           const args = resolveArgs(d.args, ctx);
           emit({ type: 'tool', step, name: d.tool, label: SA.tools[d.tool].label, args });
-          const out = SA.invoke(d.tool, args, ctx);
+          let out;
+          try { out = SA.invoke(d.tool, args, ctx); }
+          catch (err) {
+            ctx.errors = ctx.errors || [];
+            ctx.errors.push({ tool: d.tool, msg: String(err && err.message || err) });
+            const msg = `⚠️ 工具 ${d.tool} 执行失败：${ctx.errors[ctx.errors.length - 1].msg}。失败已作为观察记录，下一轮决策将据此降分并改道。`;
+            emit({ type: 'obs', step, text: msg, kind: 'error', name: d.tool });
+            ctx.history.push({ role: 'assistant', content: JSON.stringify(d) }, { role: 'tool', content: msg });
+            if (step >= 8) { const f = SA.invoke('finish', {}, ctx); ctx.outputs.push({ tool: 'finish', title: '交付报告', text: f.text }); emit({ type: 'finish', report: f.text, outputs: ctx.outputs, decisionSource: ctx.decisionSource }); }
+            continue; // 不加入 used：允许重试，也允许决策器改选别的工具
+          }
           ctx.used.push(d.tool);
-          ctx.outputs.push({ tool: d.tool, title: out.title, text: out.text, kind: out.kind });
+          ctx.outputs.push({ tool: d.tool, title: out.title, text: out.text, kind: out.kind, data: out.data });
           ctx.work = out.text || ctx.work;
           ctx.state = SA.load();
-          emit({ type: 'obs', step, text: out.text });
+          emit({ type: 'obs', step, text: out.text, kind: out.kind });
           ctx.history.push({ role: 'assistant', content: JSON.stringify(d) }, { role: 'tool', content: `${out.title}：${out.text.slice(0, 220)}` });
           if (step === 8) {
             const fin = SA.invoke('finish', {}, ctx);
@@ -229,7 +304,7 @@
         goal: String(goal || def.goal).trim(),
         work: String(text || '').trim() || (/audio|srt/.test(moduleId) ? SA.lectureText : SA.sampleText),
         state, used: [], outputs: [], history: [],
-        decisionSource: state.settings.mode === 'api' && state.settings.endpoint && state.settings.key ? '真实模型' : '本地模拟'
+        decisionSource: state.settings.mode === 'api' && state.settings.endpoint && state.settings.key ? 'LLM 自主决策' : '本地策略决策器'
       };
       const finishNow = step => {
         const fin = SA.invoke('finish', {}, ctx);
@@ -241,17 +316,23 @@
       try {
         emit({ type: 'start', module: moduleId, moduleName: def.name, goal: ctx.goal, decisionSource: ctx.decisionSource, tools: def.tools.slice() });
         for (let step = 1; step <= 10; step++) {
-          let d = ctx.decisionSource === '真实模型' ? await modelDecision(ctx, def.tools) : moduleMockDecision(ctx);
-          // 真实模型偶尔会点到模块外工具，约束回本模块工具域，保证闭环完整
-          if (d.tool !== 'finish' && def.tools.indexOf(d.tool) < 0) {
-            const fb = def.tools.find(k => ctx.used.indexOf(k) < 0);
-            d = { thought: `模型点名了模块外工具 ${d.tool}，已按「${def.name}」工具域约束修正。${d.thought}`, tool: fb || 'finish', args: moduleArgs(fb, ctx) };
-          }
+          const d = ctx.decisionSource === 'LLM 自主决策' ? await modelDecision(ctx, def.tools) : moduleMockDecision(ctx);
           emit({ type: 'thought', step, text: d.thought, source: ctx.decisionSource, degraded: !!ctx.degraded });
-          if (d.tool === 'finish' || !SA.tools[d.tool] || !def.tools.find(k => ctx.used.indexOf(k) < 0)) { finishNow(step); break; }
+          // 只做安全校验（工具必须真实存在），不再把模型强行拉回本模块工具域
+          if (d.tool === 'finish' || !SA.tools[d.tool]) { finishNow(step); break; }
           const args = resolveArgs(d.args, ctx);
           emit({ type: 'tool', step, name: d.tool, label: SA.tools[d.tool].label, args });
-          const out = SA.invoke(d.tool, args, ctx);
+          let out;
+          try { out = SA.invoke(d.tool, args, ctx); }
+          catch (err) {
+            ctx.errors = ctx.errors || [];
+            ctx.errors.push({ tool: d.tool, msg: String(err && err.message || err) });
+            const msg = `⚠️ 工具 ${d.tool} 执行失败：${ctx.errors[ctx.errors.length - 1].msg}。失败已作为观察记录，下一轮决策将降分并改道。`;
+            emit({ type: 'obs', step, text: msg, kind: 'error', name: d.tool });
+            ctx.history.push({ role: 'assistant', content: JSON.stringify(d) }, { role: 'tool', content: msg });
+            if (step >= 10) finishNow(11);
+            continue;
+          }
           ctx.used.push(d.tool);
           ctx.outputs.push({ tool: d.tool, title: out.title, text: out.text, kind: out.kind, data: out.data });
           ctx.work = out.text || ctx.work;
@@ -274,4 +355,7 @@
       } catch (e) { return { ok: false, msg: String(e && e.message || e) }; }
     }
   };
+  // 决策器是纯函数，暴露给验收脚本直接验证「不同观察 → 不同决策」
+  SA.agent.decide = decide;
+  SA.agent.policyInfo = () => ({ policyCount: Object.keys(POLICY).length, dynamicFinish: true, failureReroute: true });
 })();
